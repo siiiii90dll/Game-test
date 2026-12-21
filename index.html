@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#173b36"><title>Cung Thủ Thần Tốc</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#102e2a;font-family:system-ui,-apple-system,Segoe UI,sans-serif;touch-action:none}
+#game{display:block;width:100vw;height:100dvh;background:#9ed7df}
+#hud{position:absolute;inset:0;pointer-events:none;color:#fff;text-shadow:0 2px 3px #173b36}
+.top{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.pill{background:#143d37dc;border:2px solid #ffffff55;border-radius:14px;padding:8px 12px;font-weight:800;font-size:14px}
+#question{position:absolute;top:70px;left:50%;transform:translateX(-50%);background:#fff3d5;color:#263b2d;border:4px solid #8c572b;border-radius:18px;padding:8px 24px;font-size:clamp(26px,6vw,42px);font-weight:950;white-space:nowrap;text-shadow:none;box-shadow:0 5px 0 #603a22}
+#hint{position:absolute;bottom:14%;left:50%;transform:translateX(-50%);background:#123b35d9;border-radius:20px;padding:8px 14px;font-size:14px;text-align:center;white-space:nowrap}
+#overlay{position:absolute;inset:0;background:#08251fd9;display:flex;align-items:center;justify-content:center;padding:22px}
+.panel{max-width:440px;width:100%;background:#fff4d9;color:#24382c;border:5px solid #9b6334;border-radius:24px;padding:24px;text-align:center;box-shadow:0 12px 0 #4e3524}
+h1{font-size:clamp(27px,7vw,40px);margin:0 0 8px;color:#a34e24;line-height:1.05}.panel p{line-height:1.5}
+button{border:0;border-radius:14px;background:#df6b2d;color:white;font-size:18px;font-weight:900;padding:13px 24px;box-shadow:0 5px 0 #99451f;cursor:pointer}
+button:active{transform:translateY(3px);box-shadow:0 2px 0 #99451f}
+.small{font-size:13px;color:#5d624e}
+#toast{position:absolute;top:42%;left:50%;transform:translate(-50%,-50%);font-weight:1000;font-size:30px;opacity:0;transition:opacity .15s;text-align:center}
+#toast.show{opacity:1}
+</style></head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+ <div class="top"><div class="pill" id="score">⭐ Điểm: 0</div><div class="pill" id="round">🎯 Câu: 1/10</div><div class="pill" id="level">Cấp: Dễ</div></div>
+ <div id="question">3 × 4 = ?</div>
+ <div id="hint">Kéo từ cung về phía sau để ngắm, rồi thả tay để bắn</div>
+ <div id="toast"></div>
+</div>
+<div id="overlay"><div class="panel" id="panel">
+<h1>🏹 CUNG THỦ<br>THẦN TỐC</h1>
+<p>Giải phép tính thật nhanh, ngắm cung và bắn trúng tấm bia có đáp án đúng!</p>
+<p>🎯 10 câu mỗi lượt · Tính điểm · 3 cấp độ</p>
+<button id="start">BẮT ĐẦU CHƠI</button>
+<p class="small">Mẹo: Chạm và kéo ở khu vực cây cung để chọn hướng bắn. Thả tay để phóng tên.</p>
+</div></div>
+<script>
+(()=>{
+const c=document.getElementById('game'),ctx=c.getContext('2d'),overlay=document.getElementById('overlay'),panel=document.getElementById('panel');
+const $=id=>document.getElementById(id);
+let W=0,H=0,dpr=1,score=0,round=0,level=0,answer=0,choices=[],drag=false,aim={x:0,y:0},arrow=null,targets=[],state='menu',locked=false,toastTimer=0;
+const levels=['Dễ','Trung bình','Khó'];
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*dpr;c.height=H*dpr;c.style.width=W+'px';c.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0);draw()}
+addEventListener('resize',resize);
+function rand(n){return Math.floor(Math.random()*n)}
+function newQuestion(){
+ let a,b;
+ if(level===0){a=rand(5)+2;b=rand(5)+2}
+ else if(level===1){a=rand(8)+2;b=rand(8)+2}
+ else {a=rand(9)+2;b=rand(9)+2}
+ answer=a*b; $('question').textContent=`${a} × ${b} = ?`;
+ let wrong=new Set();while(wrong.size<2){let v=answer+(rand(9)-4)*(rand(2)+1);if(v>0&&v!==answer)wrong.add(v)}
+ choices=[answer,...wrong];for(let i=choices.length-1;i>0;i--){let j=rand(i+1);[choices[i],choices[j]]=[choices[j],choices[i]]}
+ targets=choices.map((v,i)=>({x:W*(.2+i*.3),y:H*.39,r:Math.min(43,W*.105),value:v,correct:v===answer,hit:false}));
+ $('score').textContent='⭐ Điểm: '+score;$('round').textContent=`🎯 Câu: ${round+1}/10`;$('level').textContent='Cấp: '+levels[level];
+}
+function start(){score=0;round=0;level=0;state='play';locked=false;arrow=null;overlay.style.display='none';newQuestion();draw()}
+$('start').onclick=start;
+function bow(){return {x:W*.5,y:H*.82}}
+function pointer(e){let r=c.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
+c.addEventListener('pointerdown',e=>{if(state!=='play'||locked)return;let p=pointer(e),b=bow();if(p.y>H*.55){drag=true;aim=p;c.setPointerCapture(e.pointerId);draw()}});
+c.addEventListener('pointermove',e=>{if(drag){aim=pointer(e);draw()}});
+c.addEventListener('pointerup',e=>{if(!drag||locked)return;drag=false;let b=bow(),p=pointer(e);let dx=b.x-p.x,dy=b.y-p.y;let len=Math.hypot(dx,dy)||1;let power=Math.max(.35,Math.min(1.4,len/170));let vx=dx/len*W*.012*power,vy=dy/len*W*.012*power;
+ // aim vector is converted into a visible arrow trajectory; choose nearest target to predicted endpoint
+ let tx=b.x+vx*20,ty=b.y+vy*20;let best=targets.reduce((m,t)=>Math.abs(t.x-tx)+Math.abs(t.y-ty)<Math.abs(m.x-tx)+Math.abs(m.y-ty)?t:m,targets[0]);
+ // Aim selection based on horizontal direction, forgiving touch controls
+ let idx=Math.max(0,Math.min(2,Math.round((p.x-W*.5)/(W*.3))+1));
+ let chosen=targets[idx]||best;fire(chosen,b,p);
+});
+function fire(target,b,p){locked=true;let dirx=target.x-b.x,diry=target.y-b.y,len=Math.hypot(dirx,diry);arrow={x:b.x,y:b.y,vx:dirx/len*W*.035,vy:diry/len*W*.035,life:0,target};let start=performance.now();
+ function fly(now){let dt=Math.min(32,now-start);start=now;arrow.life+=dt;arrow.x+=arrow.vx*dt/16;arrow.y+=arrow.vy*dt/16;draw();if(arrow.life<420)requestAnimationFrame(fly);else resolve(target)}requestAnimationFrame(fly)}
+function resolve(t){arrow=null;t.hit=true;if(t.correct){score+=10;showToast('🎯 CHÍNH XÁC! +10',true)}else{score=Math.max(0,score-3);showToast('❌ CHƯA ĐÚNG! -3',false)}round++;$('score').textContent='⭐ Điểm: '+score;draw();setTimeout(()=>{if(round>=10){endGame()}else{if(round===3)level=1;if(round===7)level=2;locked=false;newQuestion();draw()}},850)}
+function showToast(s,good){$('toast').textContent=s;$('toast').style.color=good?'#9cff9c':'#ffb1a1';$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),650)}
+function endGame(){state='end';overlay.style.display='flex';panel.innerHTML=`<h1>🏆 KẾT THÚC!</h1><p>Bạn đạt <b style="font-size:32px;color:#b65a26">${score}</b> điểm.</p><p>${score>=80?'Tuyệt vời! Xạ thủ toán học!':score>=50?'Khá lắm! Hãy luyện tập thêm nhé.':'Cố gắng thêm nhé, bạn sẽ tiến bộ!'}</p><button id="again">CHƠI LẠI</button>`;$('again').onclick=start}
+function roundRect(x,y,w,h,r,fill,stroke){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=4;ctx.stroke()}}
+function draw(){
+ ctx.clearRect(0,0,W,H);
+ // sky and distant hills
+ let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#80cbdc');g.addColorStop(.62,'#d7e9b0');g.addColorStop(1,'#60965b');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ ctx.fillStyle='#6eae73';ctx.beginPath();ctx.moveTo(0,H*.48);for(let x=0;x<=W;x+=40)ctx.lineTo(x,H*(.42+Math.sin(x*.012)*.035));ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();
+ // trees
+ for(let i=0;i<8;i++){let x=i*W/7;ctx.fillStyle='#795338';ctx.fillRect(x-6,H*.29,12,H*.25);ctx.fillStyle=i%2?'#34794e':'#438b51';ctx.beginPath();ctx.arc(x,H*.29,30,0,7);ctx.fill();ctx.beginPath();ctx.arc(x-15,H*.34,22,0,7);ctx.fill()}
+ // ground
+ ctx.fillStyle='#477c42';ctx.fillRect(0,H*.64,W,H*.36);
+ // targets on stands
+ targets.forEach((t,i)=>{let x=t.x,y=t.y,r=t.r;ctx.strokeStyle='#6d4328';ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(x,y+r*.7);ctx.lineTo(x,H*.68);ctx.stroke();ctx.fillStyle='#8b572f';ctx.beginPath();ctx.arc(x,y,r+5,0,7);ctx.fill();ctx.fillStyle='#f4e7c5';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.fillStyle='#dc6550';ctx.beginPath();ctx.arc(x,y,r*.72,0,7);ctx.fill();ctx.fillStyle='#f6d45e';ctx.beginPath();ctx.arc(x,y,r*.43,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,r*.17,0,7);ctx.fill();ctx.fillStyle='#25352a';ctx.font=`900 ${Math.max(18,r*.65)}px system-ui`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(t.value,x,y);});
+ // bow and aiming string
+ let b=bow();ctx.save();ctx.translate(b.x,b.y);ctx.strokeStyle='#78421f';ctx.lineWidth=9;ctx.lineCap='round';ctx.beginPath();ctx.arc(-10,0,55,-1.2,1.2);ctx.stroke();ctx.strokeStyle='#f4e5b8';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-28,-51);ctx.lineTo(-28,51);ctx.stroke();
+ if(drag){ctx.strokeStyle='#fff0b8';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-28,-51);ctx.lineTo(-28+(aim.x-b.x),aim.y-b.y);ctx.lineTo(-28,51);ctx.stroke();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(aim.x-b.x,aim.y-b.y,5,0,7);ctx.fill()}
+ ctx.restore();
+ if(arrow){ctx.save();ctx.translate(arrow.x,arrow.y);ctx.rotate(Math.atan2(arrow.vy,arrow.vx));ctx.strokeStyle='#54361f';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-24,0);ctx.lineTo(18,0);ctx.stroke();ctx.fillStyle='#eee';ctx.beginPath();ctx.moveTo(25,0);ctx.lineTo(14,-6);ctx.lineTo(14,6);ctx.fill();ctx.restore()}
+ if(state==='play'&&!drag&&!arrow){ctx.fillStyle='#ffffffcc';ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.fillText('KÉO CUNG Ở NỬA DƯỚI MÀN HÌNH',W/2,H*.94)}
+}
+function loop(){if(state==='play'&&!arrow)draw();requestAnimationFrame(loop)}resize();loop();
+})();
+</script></body></html>

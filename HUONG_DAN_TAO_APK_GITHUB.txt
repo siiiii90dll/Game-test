@@ -1,0 +1,40 @@
+# Cung Thủ Thần Tốc – tạo APK bằng GitHub Actions (không cần PC)
+
+## 1. Tạo tài khoản GitHub
+Mở https://github.com trên Chrome và đăng ký/đăng nhập.
+
+## 2. Tạo repository
+- Nhấn dấu + > New repository.
+- Repository name: cung-thu-than-toc
+- Chọn Public (để dễ dùng Actions miễn phí cho dự án thử nghiệm).
+- Nhấn Create repository.
+
+## 3. Đưa mã nguồn lên GitHub bằng điện thoại
+- Mở repository vừa tạo.
+- Chọn Add file > Upload files.
+- Chọn giải nén ZIP trên điện thoại rồi tải các tệp/thư mục bên trong lên repository, giữ nguyên cấu trúc:
+  - `index.html` phải nằm trong thư mục `www/` (đường dẫn `www/index.html`)
+  - `package.json`
+  - `capacitor.config.json`
+  - `.github/workflows/build-apk.yml`
+  - `HUONG_DAN_TAO_APK.txt` (không bắt buộc)
+- Nếu trình duyệt không cho tải thư mục `.github`, hãy tạo thủ công thư mục và tệp workflow qua Add file > Create new file, đặt tên chính xác `.github/workflows/build-apk.yml`, rồi dán nội dung file build-apk.yml có trong ZIP.
+- Nhấn Commit changes.
+
+## 4. Chạy build
+- Trong repository, mở tab Actions.
+- Chọn workflow “Build Android APK”.
+- Nhấn Run workflow > Run workflow.
+- Chờ tác vụ chạy xong (thường vài phút; tùy hàng đợi và thời gian build).
+
+## 5. Tải APK về Samsung
+- Mở lần chạy vừa hoàn tất (màu xanh).
+- Kéo xuống phần Artifacts.
+- Nhấn `Cung-Thu-Than-Toc-APK` để tải ZIP artifact.
+- Mở ZIP artifact, lấy `app-debug.apk`.
+- Chạm APK để cài; nếu Android hỏi, bật quyền “Cài ứng dụng không rõ nguồn” cho Chrome hoặc My Files.
+
+## Lưu ý
+- GitHub Actions tạo APK trên máy chủ đám mây, không phải trực tiếp trên điện thoại.
+- Đây là APK debug để thử nghiệm cá nhân, chưa phải bản phát hành Google Play.
+- Không chia sẻ token, mật khẩu hoặc khóa ký ứng dụng trong repository.
